@@ -1,302 +1,262 @@
-# dsci560_lab6
+# Oil Well Data Pipeline & Map
+
+![Build status placeholder](https://img.shields.io/badge/build-not_configured-lightgrey)
+![License placeholder](https://img.shields.io/badge/license-not_specified-lightgrey)
+![Version placeholder](https://img.shields.io/badge/version-unreleased-blue)
+
+Extract and OCR oil well completion reports, enrich records through web scraping, and explore structured well data on an interactive map.
 
 ## Overview
-This lab implements an end-to-end data pipeline for North Dakota oil well completion reports. The system ingests PDF reports, extracts structured information using OCR and regex parsing, enriches the data through web scraping, stores it in MySQL, and visualizes the results through an interactive web map. The complete workflow runs inside Docker Compose for reproducible deployment.
 
-### What the project can do
-- **OCR Processing**: Extract text from PDF completion reports using PyPDF2 and Tesseract OCR with intelligent caching and quality validation.
-- **Regex Parsing**: Parse semi-structured data (well names, API numbers, coordinates, stimulation parameters) using pattern matching with error correction.
-- **Web Scraping**: Enrich well data by scraping drillingedge.com for well status, type, closest city, and production metrics.
-- **Database Management**: Persist extracted and scraped data in MySQL using SQLAlchemy models with integrity validation.
-- **REST API**: Serve JSON endpoints (`/api/wells`, `/api/wells/<api>`, `/api/health`) for downstream applications.
-- **Interactive Map**: Visualize wells on a Leaflet map with clickable markers showing metadata, stimulation details, and production data.
-- **Database Inspection**: Provide phpMyAdmin access for ad-hoc database queries and verification.
+This project turns semi-structured North Dakota oil well completion PDFs into searchable database records and geographic visualizations. It combines text extraction, OCR, regex parsing, external data enrichment, MySQL storage, and a web map in a Docker Compose workflow.
 
-## Repository guide
-| Path | Description |
+Recommended GitHub repository name: `oil-well-data-pipeline`.
+
+## Features
+
+- Extract embedded PDF text and apply Tesseract OCR when needed.
+- Cache extracted document content and retry selected pages for quality issues.
+- Parse well identifiers, operators, coordinates, and stimulation details.
+- Normalize and validate extracted fields before database storage.
+- Enrich wells with status, type, location, and production information from DrillingEdge.
+- Store well and stimulation records in related MySQL tables.
+- Serve JSON endpoints through Flask.
+- Display wells, metadata, and stimulation records on a Leaflet map.
+- Inspect the database using an optional phpMyAdmin service.
+
+## How It Works
+
+1. **Ingest:** Read PDF completion reports from `pdfs/`.
+2. **Extract:** Combine embedded text extraction with page-level OCR and cached results.
+3. **Parse:** Use regex patterns and normalization rules to extract structured well and stimulation fields.
+4. **Store:** Insert or update MySQL records through SQLAlchemy.
+5. **Enrich:** Retrieve additional well details from DrillingEdge and update available fields.
+6. **Clean:** The combined pipeline removes well records whose API identifiers do not begin with `33-`, its North Dakota filter.
+7. **Explore:** Flask exposes the records, and Nginx serves the Leaflet interface and proxies API requests.
+
+Here, a well's **API number** is its industry identifier, separate from the application's HTTP API.
+
+## Tech Stack
+
+| Component | Technology |
 | --- | --- |
-| `docker-compose.yml` | Orchestrates all services (MySQL, pdf parser, web scraper, Flask backend, Nginx frontend, phpMyAdmin). |
-| `Dockerfile` | Base Python image used by parser, scraper, and backend containers (installs OCR utilities and Python deps). |
-| `requirements.txt` | Python dependencies shared by parser, scraper, and web backend. |
-| `src/db_utils.py` | SQLAlchemy models (`Well`, `StimulationData`) and session helpers. |
-| `src/pdf_parser.py` | End-to-end PDF extraction pipeline (text/OCR + regex parsing + database upsert). Runnable as a script. |
-| `src/web_scraper.py` | Web scraping module for enriching wells with data from drillingedge.com. |
-| `src/enrich_wells.py` | Script to iterate through database wells and enrich with scraped data. |
-| `src/webapp/app.py` | Flask application exposing REST endpoints for wells and stimulations. |
-| `src/webapp/__init__.py` | Package initialiser for the Flask app. |
-| `web/frontend/index.html` | Leaflet map page served by Nginx. |
-| `web/frontend/styles.css` | Styling for the web interface (sidebar + popup layout). |
-| `web/frontend/app.js` | Front-end logic: fetches API data, renders well list, creates map markers/popups. |
-| `nginx/default.conf` | Nginx site config: serves static assets and proxies `/api/` calls to Flask. |
-| `pdfs/` | Drop raw PDF reports here before running the parser (mounted read-only into containers). |
-| `sql/` | Optional place for MySQL init scripts (mounted automatically if present). |
-| `WEB_SCRAPER_README.md` | Detailed documentation for the web scraping component (Part 4). |
+| Language | Python 3.10 in the container image |
+| PDF processing | PyPDF2, pdf2image, Poppler |
+| OCR | Tesseract, pytesseract, Pillow |
+| Data enrichment | Requests, Beautiful Soup |
+| Database | MySQL 8.0, SQLAlchemy, mysql-connector-python |
+| Backend | Flask |
+| Frontend | HTML, CSS, JavaScript, Leaflet |
+| Web server | Nginx |
+| Database inspection | phpMyAdmin |
+| Deployment | Docker Compose |
 
-## Environment setup
-The stack is containerised—only Docker and Docker Compose are required on the host. If you prefer local Python tooling for development, create a venv and install `requirements.txt`, but the standard workflow uses containers.
+## Prerequisites
 
-1. Install Docker Desktop (includes Compose v2).
-2. Clone the repository and switch into the project directory.
-3. (Optional) Set environment variables in a `.env` file if you need to override database credentials; defaults are baked into `docker-compose.yml`.
+- Docker with Docker Compose.
+- PDF completion reports in the expected format. The checkout includes sample PDFs under `pdfs/`.
+- Internet access for initial image/dependency downloads, web enrichment, and external map resources.
+- Available host ports `8080`, `8081` for optional phpMyAdmin, and `3307` for MySQL.
 
-## Running the project
-1. **Start core services**
-   ```bash
-   docker compose up -d mysql backend nginx
-   ```
-2. **Load PDFs** – copy your input documents into `./pdfs/`.
-3. **Parse and load data**
-   ```bash
-   docker compose run --rm pdf_parser
-   ```
-4. **Enrich with web-scraped data** (Part 4)
-   ```bash
-   docker compose run --rm web_scraper
-   ```
-   This scrapes additional well information from drillingedge.com (well status, type, closest city, and production data).
-5. **Verify endpoints**
-   ```bash
-   curl http://localhost:8080/api/health
-   curl http://localhost:8080/api/wells | jq '.[0]'
-   ```
-6. **Open the web map** – visit [http://localhost:8080](http://localhost:8080).
-7. **(Optional) phpMyAdmin**
-   ```bash
-   docker compose up -d phpmyadmin
-   ```
-   Browse to [http://localhost:8081](http://localhost:8081) and log in with the credentials from `docker-compose.yml`.
+The Dockerfile installs Tesseract and Poppler utilities, so a separate host OCR installation is not required for the container workflow.
 
-## Useful commands
-- Stop services: `docker compose down`
-- Tail logs: `docker compose logs -f backend` (or `nginx`, `mysql`, etc.)
-- Re-run parser after adding PDFs: `docker compose run --rm pdf_parser`
-- Enrich wells with scraped data: `docker compose run --rm web_scraper`
-- Re-scrape all wells (force): `docker compose run --rm web_scraper python src/enrich_wells.py --force`
-- Test scraper with limited wells: `docker compose run --rm web_scraper python src/enrich_wells.py --limit 5`
-- Restart frontend when tweaking HTML/JS/CSS: `docker compose restart nginx`
-- Clean MySQL volumes (destructive!): `docker compose down -v`
+## Installation
 
-## Troubleshooting
-- **Empty `/api/wells` response**: ensure PDFs exist in `./pdfs/` and rerun the parser. Check parser stdout for OCR errors.
-- **Markers missing on the map**: entries without valid decimal latitude/longitude appear only in the sidebar. Update source data or database values and refresh.
-- **Leaflet tiles not loading**: confirm internet access to `tile.openstreetmap.org`; corporate proxies may block the requests.
-- **Port conflicts**: adjust host ports in `docker-compose.yml` (e.g., change `8080:80`) if other services already bind those ports.
+Replace `<repository-url>` with the repository's clone URL:
 
-With the stack running, you can extend the API, enrich popups with crawler results, or add filters/search to the map as next steps.
-
----
-
-## Data Pipeline Architecture
-
-### 1. PDF OCR Process
-
-The OCR pipeline ([src/pdf_parser.py](src/pdf_parser.py)) extracts text from PDF completion reports using a hybrid approach:
-
-#### Extraction Methods
-- **PyPDF2 Text Extraction**: Fast extraction of embedded text from native PDFs
-- **Tesseract OCR**: Image-based OCR for scanned documents or pages with poor text extraction
-- **Intelligent Selection**: System automatically chooses the best method per page based on content quality
-
-#### Quality Validation & Retry Logic
-The parser validates extraction quality using domain-specific rules:
-- **API Number Validation**: Checks for valid North Dakota format (`33-XXX-XXXXX`) and detects OCR errors (prefix digits, wrong length)
-- **Operator Name Validation**: Identifies OCR gibberish patterns and incomplete names, ensures valid company markers (LLC, Inc, Corporation)
-- **County Validation**: Verifies North Dakota counties and catches common OCR errors (dates mistaken for counties)
-
-When validation fails, the system:
-1. Identifies pages likely containing errors
-2. Re-extracts those pages using Tesseract OCR with image preprocessing (grayscale, contrast enhancement, sharpening)
-3. Re-parses the improved text
-
-#### Caching System
-- **Cache Directory**: `ocr_cache/` stores extracted text as JSON files
-- **Integrity Checking**: MD5 hash and file size verification prevent stale cache hits
-- **Performance**: Dramatically reduces processing time for unchanged PDFs
-- **Per-Page Tracking**: Stores extraction method (PyPDF2 vs Tesseract) for each page
-
-#### OCR Manifest
-The `ocr_targets.json` file marks specific pages that always require OCR (discovered through iterative quality improvement).
-
-### 2. Regex Pattern Matching
-
-The parser ([src/pdf_parser.py](src/pdf_parser.py)) uses comprehensive regex patterns to extract structured data:
-
-#### Well-Level Fields
-- **API Number**: Multiple patterns for format variations (`33-053-06223`, with/without leading digits)
-- **Well Name**: Handles reverse order (value above label), multi-line formats
-- **Operator**: Matches company names with common suffixes (LLC, Inc, Corporation), includes OCR error correction for known operators
-- **County/State**: Direct ND county patterns, handles abbreviated formats
-- **Coordinates**: Supports both DMS format (`N 48° 1' 29"`) and decimal degrees, matches "value above label" layouts
-- **Datum**: Extracts coordinate system (NAD 83, NAVD 88, WGS 84)
-
-#### Stimulation-Level Fields
-- **Date Stimulated**: Various date formats
-- **Formation**: Bakken, Three Forks, Middle Bakken variants
-- **Depth**: Top/bottom footage with multi-line support
-- **Treatment Type**: Slickwater, Acid, Hybrid, Gel, Foam
-- **Stages**: Number of stimulation stages
-- **Volume**: With units (bbls, gal, m³)
-- **Proppant**: Pounds of proppant used
-- **Pressure/Rate**: Maximum treatment pressure and rate
-
-#### Error Correction
-- **String Cleaning**: Removes HTML entities, non-printable characters, normalizes whitespace
-- **OCR Error Patterns**: Corrects common OCR misreads (O→0, I→1, etc.)
-- **Validation**: Treatment types validated against known values, invalid entries marked as "N/A"
-
-### 3. Web Scraping Process
-
-The web scraper ([src/web_scraper.py](src/web_scraper.py)) enriches well data from drillingedge.com:
-
-#### Data Collection
-- **Well Status**: Active, Inactive, Permitted, Drilling
-- **Well Type**: Oil, Gas, Injection, Water Disposal
-- **Closest City**: Nearest municipality to well location
-- **Production Data**: Total barrels of oil produced, gas produced (MCF)
-
-#### Scraping Strategy
-1. **URL Construction**: Builds search URL using API number, well name, and county/state
-2. **HTML Parsing**: Uses BeautifulSoup to parse well detail pages
-3. **Field Extraction**: Locates data in definition lists, tables, and labeled sections
-4. **Error Handling**: Gracefully handles missing fields, network errors, parsing failures
-
-#### Quality Assurance
-- **Coordinate Validation**: Only processes wells with valid decimal coordinates
-- **Production Parsing**: Handles formatted numbers with commas and decimal points
-- **Rate Limiting**: Includes delays between requests to avoid overloading the server
-- **Selective Updates**: Only scrapes wells missing enrichment data (unless `--force` flag used)
-
-#### Enrichment Script
-The [src/enrich_wells.py](src/enrich_wells.py) script orchestrates web scraping:
 ```bash
-# Enrich all wells missing scraped data
-docker compose run --rm web_scraper
-
-# Force re-scrape of all wells
-docker compose run --rm web_scraper python src/enrich_wells.py --force
-
-# Test with limited wells
-docker compose run --rm web_scraper python src/enrich_wells.py --limit 5
+git clone <repository-url> oil-well-data-pipeline
+cd oil-well-data-pipeline
 ```
 
-### 4. Database Update & Error Checking
+Prepare the mounted directories:
 
-After web scraping, the system updates the MySQL database with enriched data:
-
-#### Database Schema
-**Wells Table** ([src/db_utils.py](src/db_utils.py)):
-- **PDF-Extracted Fields**: api, well_name, operator, county_state, latitude, longitude, datum, shl
-- **Web-Scraped Fields**: well_status, well_type, closest_city, barrels_oil_produced, gas_produced
-
-**Stimulation Table**:
-- Links to wells via foreign key
-- Stores treatment details: date, formation, depth range, stages, volume, proppant, pressure, rate
-
-#### Error Checking Mechanisms
-1. **Coordinate Validation**: Ensures latitude/longitude are valid decimal numbers before scraping
-2. **Production Data Validation**: Verifies numeric fields parse correctly
-3. **Database Integrity**: Foreign key constraints ensure stimulation data links to valid wells
-4. **Transaction Rollback**: Failed updates don't corrupt database state
-5. **Logging**: Detailed logs track extraction quality, scraping success/failure, database operations
-
-#### Data Quality Reports
-The system generates quality reports tracking:
-- Fields missing data (N/A or NULL)
-- Extraction method used per well
-- Validation failures and retry attempts
-- Scraping success rates
-
-### 5. Web Application
-
-The web interface provides interactive access to well data:
-
-#### Backend ([src/webapp/app.py](src/webapp/app.py))
-**REST API Endpoints**:
-- `GET /api/health`: Health check endpoint
-- `GET /api/wells`: Returns all wells with stimulation data (JSON array)
-- `GET /api/wells/<api>`: Returns single well by API number
-
-**Features**:
-- SQLAlchemy ORM for database queries
-- JSON serialization of well and stimulation objects
-- CORS headers for cross-origin requests
-- Error handling with appropriate HTTP status codes
-
-#### Frontend ([web/frontend/](web/frontend/))
-
-**Map Interface** ([index.html](web/frontend/index.html), [app.js](web/frontend/app.js)):
-- **Interactive Map**: Leaflet.js map centered on North Dakota
-- **Well Markers**: Clickable pins at well coordinates with custom icons
-- **Sidebar List**: Scrollable list of all wells (click to pan map to well)
-- **Popup Display**: Rich information cards showing:
-  - Well identification (name, API, operator)
-  - Location (county, coordinates, SHL, closest city)
-  - Well status and type (from web scraping)
-  - Production metrics (barrels of oil, gas produced)
-  - Stimulation details (date, formation, stages, proppant, treatment type)
-
-**User Interactions**:
-1. **Click well in sidebar**: Map pans to well location and opens popup
-2. **Click map marker**: Opens popup with well details
-3. **Browse list**: Scroll through all wells alphabetically
-4. **View details**: Each popup shows comprehensive well information
-
-**Styling** ([styles.css](web/frontend/styles.css)):
-- Responsive layout with fixed sidebar and full-screen map
-- Clean, readable popup design with labeled sections
-- Hover effects and visual feedback
-- Mobile-friendly responsive design
-
-#### Architecture
-```
-User Browser
-    ↓
-Nginx (Port 8080)
-    ├─→ Static files (HTML, CSS, JS) from /usr/share/nginx/html
-    └─→ API requests (/api/*) proxied to Flask backend (Port 5000)
-            ↓
-        Flask App
-            ↓
-        MySQL Database (Port 3306)
+```bash
+mkdir -p pdfs ocr_cache sql
 ```
 
----
+Add your completion-report PDFs to `pdfs/`, then start MySQL:
 
-## Quick Start Guide
+```bash
+docker compose up -d mysql
+```
 
-1. **Clone repository** and navigate to project directory
-2. **Add PDFs** to `./pdfs/` directory
-3. **Start services**: `docker compose up -d mysql backend nginx`
-4. **Run OCR parser**: `docker compose run --rm pdf_parser`
-5. **Enrich with web data**: `docker compose run --rm web_scraper`
-6. **Open web app**: Visit [http://localhost:8080](http://localhost:8080)
-7. **Inspect database**: `docker compose up -d phpmyadmin` then visit [http://localhost:8081](http://localhost:8081)
+Wait for MySQL to finish initializing before running the pipeline. You can inspect startup logs with:
 
----
+```bash
+docker compose logs -f mysql
+```
 
-## Development Notes
+Press Ctrl+C to stop following logs; the service continues running.
 
-### Adding New PDFs
-1. Copy PDFs to `./pdfs/` directory
-2. Run parser: `docker compose run --rm pdf_parser`
-3. Check logs for extraction quality
-4. Run enrichment: `docker compose run --rm web_scraper`
-5. Refresh web interface
+Build and run the combined extraction, enrichment, and cleanup pipeline:
 
-### Improving Regex Patterns
-Edit patterns in [src/pdf_parser.py](src/pdf_parser.py):
-- Add patterns to `WELL_PATTERNS` or `STIM_PATTERNS` dictionaries
-- Test with sample PDFs
-- Check extraction quality in logs and database
+```bash
+docker compose run --build --rm data_pipeline
+```
 
-### Extending Web Scraper
-Modify [src/web_scraper.py](src/web_scraper.py):
-- Add new fields to `scrape_well_data()` function
-- Update database schema in [src/db_utils.py](src/db_utils.py)
-- Migrate database: `docker compose down -v && docker compose up -d mysql`
+Start the API and web map:
 
-### Customizing Web Interface
-- Edit HTML structure: [web/frontend/index.html](web/frontend/index.html)
-- Modify styling: [web/frontend/styles.css](web/frontend/styles.css)
-- Update JavaScript logic: [web/frontend/app.js](web/frontend/app.js)
-- Restart nginx: `docker compose restart nginx`
+```bash
+docker compose up --build -d backend nginx
+```
+
+Open [http://localhost:8080](http://localhost:8080).
+
+The supplied Compose file defines a single `data_pipeline` service. It does not define separate `pdf_parser` or `web_scraper` services; use the commands below to run those components individually.
+
+## Configuration
+
+The database helper reads:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DB_HOST` | `mysql` | Database hostname |
+| `DB_PORT` | `3306` | Database port inside the Compose network |
+| `DB_USER` | `oil_user` | Application database user |
+| `DB_PASSWORD` | Development value in Compose | Database password |
+| `DB_NAME` | `oil_wells` | Database name |
+| `FLASK_PORT` | `5000` | Backend listening port |
+
+MySQL is exposed on host port `3307`; containers connect to `mysql:3306`.
+
+Database credentials are currently literal values in `docker-compose.yml`. Update the corresponding database and application service settings together when changing them. A `.env` file alone does not override those literals without adding Compose variable interpolation.
+
+OCR-related settings include `POPPLER_PATH`, `TESSERACT_CMD`, and `OCR_MANIFEST`. The parser defaults to `ocr_targets.json` for optional page-targeting metadata when available.
+
+## Usage
+
+### Run the Complete Pipeline
+
+```bash
+docker compose run --rm data_pipeline
+```
+
+The combined runner reads PDFs directly under `pdfs/`, enriches stored wells, and performs the North Dakota identifier cleanup. Use it with a dataset intended for that filter, since cleanup deletes nonmatching well records and their related stimulation records.
+
+### Parse PDFs Without Web Enrichment
+
+```bash
+docker compose run --rm data_pipeline python src/pdf_parser.py /app/pdfs --cache-dir /app/ocr_cache
+```
+
+The standalone parser searches subdirectories for PDFs.
+
+Force fresh OCR extraction instead of reusing cached results:
+
+```bash
+docker compose run --rm data_pipeline python src/pdf_parser.py /app/pdfs --cache-dir /app/ocr_cache --rebuild-cache
+```
+
+### Enrich Existing Records
+
+```bash
+docker compose run --rm data_pipeline python src/enrich_wells.py --limit 5
+```
+
+To target one well, replace the identifier with a value from your database:
+
+```bash
+docker compose run --rm data_pipeline python src/enrich_wells.py --api 33-000-00000 --force
+```
+
+Web enrichment depends on the source website's availability and HTML structure. Missing or failed lookups can leave fields unpopulated.
+
+### Inspect the Database
+
+```bash
+docker compose up -d phpmyadmin
+```
+
+Open [http://localhost:8081](http://localhost:8081). The supplied Compose configuration sets the database connection details.
+
+## API Examples
+
+### Health Response
+
+```bash
+curl http://localhost:8080/api/health
+```
+
+The endpoint returns an application status response; it does not verify database connectivity.
+
+### List Wells
+
+```bash
+curl http://localhost:8080/api/wells
+```
+
+The response includes identifiers, operators, coordinates, enrichment fields, and nested stimulation records.
+
+### Retrieve a Well
+
+Replace the placeholder identifier with a stored API number:
+
+```bash
+curl http://localhost:8080/api/wells/33-000-00000
+```
+
+Unknown identifiers return HTTP `404`.
+
+## Project Structure
+
+| Path | Purpose |
+| --- | --- |
+| `src/process_all.py` | Combined parsing, enrichment, and cleanup runner |
+| `src/pdf_parser.py` | Text extraction, OCR caching, parsing, validation, and database updates |
+| `src/web_scraper.py` | DrillingEdge retrieval and field extraction |
+| `src/enrich_wells.py` | Enrichment CLI with limit and identifier filters |
+| `src/db_utils.py` | Database configuration and well/stimulation models |
+| `src/webapp/app.py` | Flask API |
+| `web/frontend/` | Leaflet map, styles, and client-side rendering |
+| `nginx/default.conf` | Static hosting and API proxy configuration |
+| `pdfs/` | Input completion reports |
+| `ocr_cache/` | Generated text/OCR cache |
+| `docker-compose.yml` | MySQL, pipeline, backend, Nginx, and phpMyAdmin services |
+| `Dockerfile` | Shared Python image with OCR utilities |
+| `test_scraper_html.py` | HTML parsing diagnostic script |
+| `test_scraper_live.py` | Live database and website diagnostic script |
+
+## Additional Analysis
+
+`src/text_embeddings.py` contains an auxiliary well-text analysis workflow using bag-of-words and Word2Vec bag-of-centroids representations. It is separate from the map pipeline and requires Gensim and scikit-learn, which are not included in the current `requirements.txt`.
+
+Demo enrichment scripts are also included. Treat their outputs separately from records retrieved by the production scraper.
+
+## Development Commands
+
+View service logs:
+
+```bash
+docker compose logs -f backend nginx
+```
+
+Run the HTML parsing diagnostic without contacting the live website:
+
+```bash
+docker compose run --rm -v "$(pwd)/test_scraper_html.py:/app/test_scraper_html.py:ro" data_pipeline python test_scraper_html.py
+```
+
+This diagnostic prints extracted values; it is not a comprehensive assertion-based test suite.
+
+Stop the services:
+
+```bash
+docker compose down
+```
+
+The named MySQL volume and bind-mounted PDFs/OCR cache remain after shutdown.
+
+## Limitations
+
+- Extraction accuracy depends on PDF layout, scan quality, and OCR output.
+- The combined runner is specific to North Dakota API identifiers and deletes records outside its filter.
+- Web scraping can fail when the source site changes, limits requests, or lacks a matching well.
+- The well-list endpoint returns all records without pagination, and the frontend is intended for modest datasets.
+- Authentication, per-user access controls, and production web-server hardening are not implemented.
+- Dependencies are unpinned, and the supplied scraper diagnostics do not establish full pipeline correctness or performance.
+- The full Docker workflow was not executed as part of this README update.
+
+## License
+
+No license file is included. Add a `LICENSE` file and update the license badge once a license has been selected.
